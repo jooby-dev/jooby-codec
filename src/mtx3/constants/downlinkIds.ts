@@ -73,3 +73,4 @@ export const getOperatorParametersExtended4 = 0x75; // 117
 export const getDemand = 0x76; // 118
 export const getDemandCumulative = 0x77; // 119
 export const getMeterInfo = 0x7a; // 122
+export const getPushEvents = 0x7c; // 124
