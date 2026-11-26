@@ -1178,6 +1178,23 @@ export interface IDefine1OperatorParameterExtended {
     ALLOW_BROWNOUT_INDICATION: boolean
 }
 
+export interface IPushEventsConfig {
+    /** Push-event configuration bit 0 (`PUSH_EVENT_ENABLE`). */
+    PUSH_EVENT_ENABLE: boolean,
+
+    /** Push `EVENT_RESET`. */
+    PUSH_RESET: boolean,
+
+    /** Push phase voltage on/off events. */
+    PUSH_POWER_ON_OFF_EVENTS: boolean,
+
+    /** Push voltage-quality events. */
+    PUSH_POWER_QUALITY_EVENTS: boolean,
+
+    /** Push critical-event statuses. */
+    PUSH_CRITICAL_STATUS: boolean
+}
+
 export interface IOperatorParametersExtended {
     /**
      * Timeout for automatic relay activation based on `IMAX`, `PMAX`, `IDIFF`, `COSFI` in minutes.
@@ -1197,7 +1214,36 @@ export interface IOperatorParametersExtended {
     /**
      * Timeout for relay activation upon restoration of quality voltage, in seconds.
      */
-    timeoutRelayAuto: types.TUint8
+    timeoutRelayAuto: types.TUint8,
+
+    /**
+     * Debounce timeout for registering a phase-voltage restoration event, in seconds.
+     * Omitted values encode as `0`.
+     *
+     * Since version `28.11.26.0.0.25`.
+     */
+    timeoutOnPhaseDebounce?: types.TUint8,
+
+    /**
+     * Debounce timeout for registering a phase-voltage loss event, in seconds.
+     * Omitted values encode as `0`.
+     *
+     * Since version `28.11.26.0.0.25`.
+     */
+    timeoutOffPhaseDebounce?: types.TUint8,
+
+    /**
+     * Timeout for registering voltage-quality events, in seconds.
+     * Omitted values encode as `0`.
+     *
+     * Since version `28.11.26.0.0.25`.
+     */
+    timeoutQualityVoltage?: types.TUint8,
+
+    /**
+     * Push-event configuration. Omitted values encode as all flags disabled.
+     */
+    pushEventsConfig?: IPushEventsConfig
 }
 
 /** Can represent two different sets of energies depending on the value of {@link TEnergyType | energy type}. */
@@ -1899,6 +1945,14 @@ export const define1Mask = {
     ALLOW_BROWNOUT_INDICATION: 1 << 7
 };
 
+export const pushEventsConfigMask = {
+    PUSH_EVENT_ENABLE: 1 << 0,
+    PUSH_RESET: 1 << 1,
+    PUSH_POWER_ON_OFF_EVENTS: 1 << 2,
+    PUSH_POWER_QUALITY_EVENTS: 1 << 3,
+    PUSH_CRITICAL_STATUS: 1 << 4
+};
+
 export const displaySet24Mask = {
     ...displaySet4BaseMask,
     OPTOPORT_SPEED: 1 << 26,
@@ -2018,7 +2072,11 @@ export const getDefaultOperatorParametersExtended = (): IOperatorParametersExten
     timeoutRelayOn: 1,
     define1: (bitSet.toObject(define1Mask, 0) as unknown) as IDefine1OperatorParameterExtended,
     timeoutRelayKey: 0,
-    timeoutRelayAuto: 5
+    timeoutRelayAuto: 5,
+    timeoutOnPhaseDebounce: 0,
+    timeoutOffPhaseDebounce: 0,
+    timeoutQualityVoltage: 0,
+    pushEventsConfig: (bitSet.toObject(pushEventsConfigMask, 0) as unknown) as IPushEventsConfig
 });
 
 export const getDefaultOperatorParametersExtended2 = (): IOperatorParametersExtended2 => ({
@@ -2136,22 +2194,62 @@ export const setOperatorParameters = function ( buffer: IBinaryBuffer, operatorP
 };
 
 export const getOperatorParametersExtended = function ( buffer: IBinaryBuffer ): IOperatorParametersExtended {
-    return {
+    const result = {
         timeoutRelayOn: buffer.getUint8(),
         define1: (bitSet.toObject(define1Mask, buffer.getUint8()) as unknown) as IDefine1OperatorParameterExtended,
         timeoutRelayKey: buffer.getUint8(),
-        timeoutRelayAuto: buffer.getUint8()
+        timeoutRelayAuto: buffer.getUint8(),
+        timeoutOnPhaseDebounce: buffer.getUint8(),
+        timeoutOffPhaseDebounce: buffer.getUint8(),
+        timeoutQualityVoltage: buffer.getUint8(),
+        pushEventsConfig: (bitSet.toObject(pushEventsConfigMask, buffer.getUint8()) as unknown) as IPushEventsConfig
     };
+
+    // the reserved byte is part of the fixed payload but is not a public parameter.
+    buffer.getUint8();
+
+    return result;
+};
+
+const getPushEventsConfigValue = ( pushEventsConfig: IPushEventsConfig | undefined ): number => {
+    if ( pushEventsConfig === undefined ) {
+        return 0;
+    }
+
+    if ( typeof pushEventsConfig !== 'object' || pushEventsConfig === null || Array.isArray(pushEventsConfig) ) {
+        throw new Error('Invalid pushEventsConfig: object expected.');
+    }
+
+    for ( const flag of Object.keys(pushEventsConfigMask) ) {
+        if ( flag in pushEventsConfig && typeof pushEventsConfig[flag] !== 'boolean' ) {
+            throw new Error(`Invalid pushEventsConfig ${flag}: boolean expected.`);
+        }
+    }
+
+    return bitSet.fromObject(pushEventsConfigMask, (pushEventsConfig as unknown) as bitSet.TBooleanObject);
 };
 
 export const setOperatorParametersExtended = function ( buffer: IBinaryBuffer, operatorParametersExtended: IOperatorParametersExtended ) {
+    const timeoutOnPhaseDebounce = operatorParametersExtended.timeoutOnPhaseDebounce === undefined
+        ? 0
+        : assertInteger(operatorParametersExtended.timeoutOnPhaseDebounce, 0, 0xff, 'timeoutOnPhaseDebounce');
+    const timeoutOffPhaseDebounce = operatorParametersExtended.timeoutOffPhaseDebounce === undefined
+        ? 0
+        : assertInteger(operatorParametersExtended.timeoutOffPhaseDebounce, 0, 0xff, 'timeoutOffPhaseDebounce');
+    const timeoutQualityVoltage = operatorParametersExtended.timeoutQualityVoltage === undefined
+        ? 0
+        : assertInteger(operatorParametersExtended.timeoutQualityVoltage, 0, 0xff, 'timeoutQualityVoltage');
+    const pushEventsConfig = getPushEventsConfigValue(operatorParametersExtended.pushEventsConfig);
+
     buffer.setUint8(operatorParametersExtended.timeoutRelayOn);
     buffer.setUint8(bitSet.fromObject(define1Mask, (operatorParametersExtended.define1 as unknown) as bitSet.TBooleanObject));
     buffer.setUint8(operatorParametersExtended.timeoutRelayKey);
     buffer.setUint8(operatorParametersExtended.timeoutRelayAuto);
-    // reserved1
-    buffer.setUint32(0);
-    // reserved2
+    buffer.setUint8(timeoutOnPhaseDebounce);
+    buffer.setUint8(timeoutOffPhaseDebounce);
+    buffer.setUint8(timeoutQualityVoltage);
+    buffer.setUint8(pushEventsConfig);
+    // the reserved byte is always normalized to zero.
     buffer.setUint8(0);
 };
 

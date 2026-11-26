@@ -10,7 +10,7 @@
  * import * as getOperatorParametersExtended from 'jooby-codec/mtx3/commands/uplink/getOperatorParametersExtended.js';
  *
  * // simple response
- * const bytes = [0x01, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00];
+ * const bytes = [0x01, 0x00, 0x00, 0x05, 0x02, 0x03, 0x04, 0x15, 0x00];
  *
  * // decoded payload
  * const parameters = getOperatorParametersExtended.fromBytes(bytes);
@@ -27,7 +27,17 @@
  *         ALLOW_BROWNOUT_INDICATION: false
  *     },
  *     timeoutRelayKey: 0,
- *     timeoutRelayAuto: 5
+ *     timeoutRelayAuto: 5,
+ *     timeoutOnPhaseDebounce: 2,
+ *     timeoutOffPhaseDebounce: 3,
+ *     timeoutQualityVoltage: 4,
+ *     pushEventsConfig: {
+ *         PUSH_EVENT_ENABLE: true,
+ *         PUSH_RESET: false,
+ *         PUSH_POWER_ON_OFF_EVENTS: true,
+ *         PUSH_POWER_QUALITY_EVENTS: false,
+ *         PUSH_CRITICAL_STATUS: true
+ *     }
  * }
  * ```
  *
@@ -73,7 +83,17 @@ export const examples: command.TCommandExamples = {
                 ALLOW_BROWNOUT_INDICATION: false
             },
             timeoutRelayKey: 0,
-            timeoutRelayAuto: 5
+            timeoutRelayAuto: 5,
+            timeoutOnPhaseDebounce: 0,
+            timeoutOffPhaseDebounce: 0,
+            timeoutQualityVoltage: 0,
+            pushEventsConfig: {
+                PUSH_EVENT_ENABLE: false,
+                PUSH_RESET: false,
+                PUSH_POWER_ON_OFF_EVENTS: false,
+                PUSH_POWER_QUALITY_EVENTS: false,
+                PUSH_CRITICAL_STATUS: false
+            }
         },
         bytes: [
             0x3f, 0x09,
@@ -81,8 +101,11 @@ export const examples: command.TCommandExamples = {
             0x00, // define1 mask
             0x00,
             0x05,
-            0x00, 0x00, 0x00, 0x00, // reserved1
-            0x00 // reserved2
+            0x00, // timeoutOnPhaseDebounce
+            0x00, // timeoutOffPhaseDebounce
+            0x00, // timeoutQualityVoltage
+            0x00, // pushEventsConfig
+            0x00 // reserved
         ]
     },
     'optoport button control enabled response': {
@@ -101,7 +124,17 @@ export const examples: command.TCommandExamples = {
                 ALLOW_BROWNOUT_INDICATION: false
             },
             timeoutRelayKey: 0,
-            timeoutRelayAuto: 5
+            timeoutRelayAuto: 5,
+            timeoutOnPhaseDebounce: 0,
+            timeoutOffPhaseDebounce: 0,
+            timeoutQualityVoltage: 0,
+            pushEventsConfig: {
+                PUSH_EVENT_ENABLE: false,
+                PUSH_RESET: false,
+                PUSH_POWER_ON_OFF_EVENTS: false,
+                PUSH_POWER_QUALITY_EVENTS: false,
+                PUSH_CRITICAL_STATUS: false
+            }
         },
         bytes: [
             0x3f, 0x09,
@@ -109,8 +142,11 @@ export const examples: command.TCommandExamples = {
             0x0c, // BLOCK_KEY_OPTOPORT: bit 2 and bit 3
             0x00,
             0x05,
-            0x00, 0x00, 0x00, 0x00, // reserved1
-            0x00 // reserved2
+            0x00, // timeoutOnPhaseDebounce
+            0x00, // timeoutOffPhaseDebounce
+            0x00, // timeoutQualityVoltage
+            0x00, // pushEventsConfig
+            0x00 // reserved
         ]
     },
     'all define1 flags enabled response': {
@@ -129,7 +165,17 @@ export const examples: command.TCommandExamples = {
                 ALLOW_BROWNOUT_INDICATION: true
             },
             timeoutRelayKey: 0,
-            timeoutRelayAuto: 5
+            timeoutRelayAuto: 5,
+            timeoutOnPhaseDebounce: 0,
+            timeoutOffPhaseDebounce: 0,
+            timeoutQualityVoltage: 0,
+            pushEventsConfig: {
+                PUSH_EVENT_ENABLE: false,
+                PUSH_RESET: false,
+                PUSH_POWER_ON_OFF_EVENTS: false,
+                PUSH_POWER_QUALITY_EVENTS: false,
+                PUSH_CRITICAL_STATUS: false
+            }
         },
         bytes: [
             0x3f, 0x09,
@@ -137,8 +183,52 @@ export const examples: command.TCommandExamples = {
             0xaf, // all define1 flags, including both BLOCK_KEY_OPTOPORT bits
             0x00,
             0x05,
-            0x00, 0x00, 0x00, 0x00, // reserved1
-            0x00 // reserved2
+            0x00, // timeoutOnPhaseDebounce
+            0x00, // timeoutOffPhaseDebounce
+            0x00, // timeoutQualityVoltage
+            0x00, // pushEventsConfig
+            0x00 // reserved
+        ]
+    },
+    'push events configured response': {
+        id,
+        name,
+        headerSize,
+        maxSize,
+        accessLevel,
+        parameters: {
+            timeoutRelayOn: 1,
+            define1: {
+                RESET_DAY_MAX_POWER_KEY: false,
+                RESET_MONTH_MAX_POWER_KEY: false,
+                BLOCK_KEY_OPTOPORT: false,
+                MAGNET_SCREEN_CONST: false,
+                ALLOW_BROWNOUT_INDICATION: false
+            },
+            timeoutRelayKey: 0,
+            timeoutRelayAuto: 5,
+            timeoutOnPhaseDebounce: 2,
+            timeoutOffPhaseDebounce: 3,
+            timeoutQualityVoltage: 4,
+            pushEventsConfig: {
+                PUSH_EVENT_ENABLE: true,
+                PUSH_RESET: false,
+                PUSH_POWER_ON_OFF_EVENTS: true,
+                PUSH_POWER_QUALITY_EVENTS: false,
+                PUSH_CRITICAL_STATUS: true
+            }
+        },
+        bytes: [
+            0x3f, 0x09,
+            0x01,
+            0x00, // define1 mask
+            0x00,
+            0x05,
+            0x02, // timeoutOnPhaseDebounce
+            0x03, // timeoutOffPhaseDebounce
+            0x04, // timeoutQualityVoltage
+            0x15, // pushEventsConfig
+            0x00 // reserved
         ]
     }
 };
