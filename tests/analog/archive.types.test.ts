@@ -11,7 +11,7 @@ test('only archive readings accept null in the public API', () => {
     const projectRoot = path.resolve(__dirname, '../..');
     const virtualRoot = path.join(projectRoot, 'tests/analog/typecheck');
     const commands = [
-        'current', 'currentMc', 'hour', 'hourMc', 'hourMcEx',
+        'current', 'currentMc', 'hour', 'hourMc', 'hourMcEx', 'exAbsHourMc',
         'getArchiveDays', 'getArchiveHours', 'getArchiveDaysMc',
         'getExAbsArchiveDaysMc', 'getArchiveHoursMc', 'getExAbsArchiveHoursMc', 'getArchiveHoursMcEx'
     ];
@@ -47,7 +47,7 @@ test('only archive readings accept null in the public API', () => {
         getExAbsArchiveDaysMc: 'channelList[0].dayList[0]'
     };
 
-    for ( const name of ['current', 'currentMc', 'hour', 'hourMc', 'hourMcEx'] ) {
+    for ( const name of ['current', 'currentMc', 'hour', 'hourMc', 'hourMcEx', 'exAbsHourMc'] ) {
         const field = readingFields[name] || 'channelList[0].value';
 
         assertions.push(`const ${name}Value: number = ${name}.fromBytes([]).${field};`);
@@ -67,7 +67,9 @@ ${name}Input.${field} = null;`);
 const ${name}Number: number = ${name}.fromBytes([]).${field};`);
     }
 
-    for ( const name of ['hour', 'getArchiveHours', 'hourMc', 'hourMcEx', 'getArchiveHoursMc', 'getExAbsArchiveHoursMc', 'getArchiveHoursMcEx'] ) {
+    for ( const name of [
+        'hour', 'getArchiveHours', 'hourMc', 'hourMcEx', 'exAbsHourMc', 'getArchiveHoursMc', 'getExAbsArchiveHoursMc', 'getArchiveHoursMcEx'
+    ] ) {
         const field = name === 'hour' || name === 'getArchiveHours' ? 'diff[0].value' : 'channelList[0].diff[0]';
 
         assertions.push(`const ${name}Diff: number = ${name}.fromBytes([]).${field};`);
@@ -97,6 +99,8 @@ declare const archiveMode: boolean;
 const numeric = {isMagneticInfluence: false, value: 0};
 const missingChannel = {index: 1, value: null, diff: [0]};
 const numericChannel = {index: 1, value: 0, diff: [0]};
+const missingAbsoluteChannel = {...missingChannel, pulseCoefficient: 10};
+const numericAbsoluteChannel = {...numericChannel, pulseCoefficient: 10};
 const missingHour = {startTime2000: 756604800, counter: missing, diff: [numeric]};
 const numericHour = {startTime2000: 756604800, counter: numeric, diff: [numeric]};
 const missingExtended = {startTime2000: 756604800, hour: 0, hours: 1, channelList: [missingChannel]};
@@ -107,7 +111,8 @@ const numericExtended = {startTime2000: 756604800, hour: 0, hours: 1, channelLis
         {name: 'setLegacyCounter', prefix: 'buffer, ', missing: 'missing, 0', numeric: 'numeric, 0'},
         {name: 'setLegacyHourCounterWithDiff', prefix: 'buffer, ', missing: 'missingHour', numeric: 'numericHour'},
         {name: 'setChannelsValuesWithHourDiff', prefix: 'buffer, 1, 756604800, ', missing: '[missingChannel]', numeric: '[numericChannel]'},
-        {name: 'setChannelsValuesWithHourDiffExtended', prefix: 'buffer, ', missing: 'missingExtended', numeric: 'numericExtended'}
+        {name: 'setChannelsValuesWithHourDiffExtended', prefix: 'buffer, ', missing: 'missingExtended', numeric: 'numericExtended'},
+        {name: 'setChannelsAbsoluteValuesWithHourDiff', prefix: 'buffer, ', missing: '[missingAbsoluteChannel]', numeric: '[numericAbsoluteChannel]'}
     ];
 
     for ( const {name, prefix, missing, numeric} of setters ) {
@@ -128,10 +133,13 @@ binary.setLegacyHourCounterWithDiff(buffer, {...missingHour, diff: [missing]}, t
 binary.setChannelsValuesWithHourDiff(buffer, 1, 756604800, [{...missingChannel, diff: [null]}], true);
 // @ts-expect-error extended archive differences remain numeric
 binary.setChannelsValuesWithHourDiffExtended(buffer, {...missingExtended, channelList: [{...missingChannel, diff: [null]}]}, true);
+// @ts-expect-error absolute archive differences remain numeric
+binary.setChannelsAbsoluteValuesWithHourDiff(buffer, [{...missingAbsoluteChannel, diff: [null]}], true);
 const uncertainLegacy: number | null = binary.getLegacyCounter(buffer, 0, archiveMode).value;
 const uncertainHour: number | null = binary.getLegacyHourCounterWithDiff(buffer, archiveMode).counter.value;
 const uncertainChannels: number | null = binary.getChannelsValuesWithHourDiff(buffer, archiveMode).channelList[0].value;
 const uncertainExtended: number | null = binary.getChannelsValuesWithHourDiffExtended(buffer, archiveMode).channelList[0].value;
+const uncertainAbsolute: number | null = binary.getChannelsAbsoluteValuesWithHourDiff(buffer, 1, archiveMode)[0].value;
 // @ts-expect-error unknown mode may return a missing reading
 const uncertainNumber: number = binary.getLegacyCounter(buffer, 0, archiveMode).value;
 `);

@@ -76,6 +76,9 @@ export interface IChannelHourAbsoluteValue extends IChannelHours {
     pulseCoefficient: TPulseCoefficient
 }
 
+/** Archive absolute base reading; `null` means no reading, `0` is valid. */
+export type IArchiveChannelHourAbsoluteValue = types.Modify<IChannelHourAbsoluteValue, {value: types.TInt32 | null}>;
+
 export interface IChannelDays extends IChannel {
     /** Values by days; `null` means no reading, `0` is valid. */
     dayList: Array<number | null>
@@ -2598,9 +2601,23 @@ export const setChannelsWithAbsoluteValues = function ( buffer: IBinaryBuffer, c
 };
 
 
-export const getChannelsAbsoluteValuesWithHourDiff = function ( buffer: IBinaryBuffer, hours: number ): Array<IChannelHourAbsoluteValue> {
+export function getChannelsAbsoluteValuesWithHourDiff (
+    buffer: IBinaryBuffer,
+    hours: number,
+    isArchiveValue?: false
+): Array<IChannelHourAbsoluteValue>;
+export function getChannelsAbsoluteValuesWithHourDiff<TArchive extends boolean> (
+    buffer: IBinaryBuffer,
+    hours: number,
+    isArchiveValue: TArchive
+): Array<TArchive extends true ? IArchiveChannelHourAbsoluteValue : IChannelHourAbsoluteValue>;
+export function getChannelsAbsoluteValuesWithHourDiff (
+    buffer: IBinaryBuffer,
+    hours: number,
+    isArchiveValue = false
+): Array<IArchiveChannelHourAbsoluteValue> {
     const channels = getChannels(buffer);
-    const channelList: Array<IChannelHourAbsoluteValue> = [];
+    const channelList: Array<IArchiveChannelHourAbsoluteValue> = [];
 
     channels.forEach(channelIndex => {
         const pulseCoefficient = getPulseCoefficient(buffer);
@@ -2613,25 +2630,39 @@ export const getChannelsAbsoluteValuesWithHourDiff = function ( buffer: IBinaryB
 
         channelList.push({
             diff,
-            value,
+            value: isArchiveValue && value === archive.EMPTY_VALUE ? null : value,
             pulseCoefficient,
             index: channelIndex
         });
     });
 
     return channelList;
-};
+}
 
 
-export const setChannelsAbsoluteValuesWithHourDiff = function ( buffer: IBinaryBuffer, channelList: Array<IChannelHourAbsoluteValue> ) {
+export function setChannelsAbsoluteValuesWithHourDiff (
+    buffer: IBinaryBuffer,
+    channelList: Array<IChannelHourAbsoluteValue>,
+    isArchiveValue?: false
+): void;
+export function setChannelsAbsoluteValuesWithHourDiff<TArchive extends boolean> (
+    buffer: IBinaryBuffer,
+    channelList: Array<[TArchive] extends [true] ? IArchiveChannelHourAbsoluteValue : IChannelHourAbsoluteValue>,
+    isArchiveValue: TArchive
+): void;
+export function setChannelsAbsoluteValuesWithHourDiff (
+    buffer: IBinaryBuffer,
+    channelList: Array<IArchiveChannelHourAbsoluteValue>,
+    isArchiveValue = false
+) {
     setChannels(buffer, channelList);
 
     channelList.forEach(({value, diff, pulseCoefficient}) => {
         setPulseCoefficient(buffer, pulseCoefficient);
-        setExtendedValue(buffer, value);
+        setExtendedValue(buffer, isArchiveValue && value === null ? archive.EMPTY_VALUE : value);
         diff.forEach(diffValue => setExtendedValue(buffer, diffValue));
     });
-};
+}
 
 
 export const getEventStatus = function ( buffer: IBinaryBuffer, hardwareType: number ): TEventStatus {
