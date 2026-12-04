@@ -208,19 +208,22 @@ export const getBytesFromMessage = ( toBytesMap ): TBytesFromMessage => (
         aesKey
     }: IToBytesOptions
 ): TBytes => {
-    const commandBytes = commands.flatMap(command => {
+    const commandBytes: TBytes = [];
+
+    commands.forEach(command => {
+        let bytes: TBytes;
+
         // valid command
         if ( 'id' in command ) {
-            return toBytesMap[command.id](command.parameters || {});
+            bytes = toBytesMap[command.id](command.parameters || {});
+        } else if ( 'command' in command ) {
+            // invalid command: preserve the original wire bytes
+            bytes = command.command.bytes;
+        } else {
+            throw new Error('wrong command format');
         }
 
-        // invalid command
-        if ( 'command' in command ) {
-            return command.command.bytes;
-        }
-
-        // everything else
-        throw new Error('wrong command format');
+        bytes.forEach(byte => commandBytes.push(byte));
     });
 
     const maskedAccessLevel = accessLevel | 0x10;
@@ -239,10 +242,9 @@ export const getBytesFromMessage = ( toBytesMap ): TBytesFromMessage => (
     let body = [].concat(maskedAccessLevel, commandBytes, COMMANDS_END_MARK);
 
     if ( accessLevel !== accessLevels.UNENCRYPTED ) {
-        const padding = (body.length + 1) % BLOCK_SIZE;
-
-        if ( padding ) {
-            body = body.concat(new Array(BLOCK_SIZE - padding).fill(0));
+        // Include the LRC byte that will be appended after padding.
+        while ( (body.length + 1) % BLOCK_SIZE !== 0 ) {
+            body.push(0);
         }
     }
 
