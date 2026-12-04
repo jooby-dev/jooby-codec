@@ -202,6 +202,20 @@ export const RESTART = 0x38;
 export const WATCHDOG_RESTART = 0x39;
 
 /**
+ * Voltage absent on all phases.
+ *
+ * Indication code: `C.060`.
+ */
+export const POWER_ALL_OFF = 0x3c;
+
+/**
+ * Voltage present on all phases.
+ *
+ * Indication code: `C.061`.
+ */
+export const POWER_ALL_ON = 0x3d;
+
+/**
  * Voltage phase `A` returned to normal after high.
  *
  * Indication code: `C.064`.

@@ -7,8 +7,11 @@
 
 import * as types from '../../types.js';
 import {IBinaryBuffer} from '../../../utils/binary/BinaryBuffer.js';
+import assertInteger from '../../../utils/assertInteger.js';
 import {
     IEvent,
+    IEventStatus,
+    eventStatusMask,
     TARIFF_NUMBER,
     DATE_SIZE,
     ENERGY_SIZE,
@@ -19,8 +22,52 @@ import {
 } from '../../../mtx1/utils/binary/buffer.js';
 import * as bitSet from '../../../utils/bitSet.js';
 import {TEnergyType} from '../../types.js';
-import {baudRates, events, eventNames} from '../../constants/index.js';
+import {baudRates, events, eventNames, pushEventFlags} from '../../constants/index.js';
 
+
+export interface IPushEventFlags {
+    /** Phase A selected. Bit 0 of `F_PHASE`. */
+    PHASE_A: boolean,
+    /** Phase B selected. Bit 1 of `F_PHASE`. */
+    PHASE_B: boolean,
+    /** Phase C selected. Bit 2 of `F_PHASE`. */
+    PHASE_C: boolean,
+    /** RTC synchronized when the event occurred (`F_TIME_OK`). Bit 3. */
+    TIME_OK: boolean,
+    /** Voltage measurements marked valid (`F_U_VALID`). Bit 4. */
+    U_VALID: boolean,
+    /** Initial state after startup, not a transition (`F_INITIAL`). Bit 5. */
+    INITIAL: boolean
+}
+
+export interface IPushEvent {
+    /** Raw 16-bit sequence (`seq`). Not a missing-reading marker. */
+    sequence: types.TUint16,
+
+    /** Seconds since 2000-01-01 00:00:00 UTC. Raw unsigned value. */
+    time2000: types.TUint32,
+
+    /** Push-event code (`ev_type`). */
+    event: types.TUint8,
+
+    /** Name from the MTX3 event-name map. Not serialized. */
+    eventName?: string,
+
+    /** Phase A voltage in 0.1 V, or `null` when the wire word is `0xffff`. */
+    voltageA: types.TUint16 | null,
+
+    /** Phase B voltage in 0.1 V, or `null` when the wire word is `0xffff`. */
+    voltageB: types.TUint16 | null,
+
+    /** Phase C voltage in 0.1 V, or `null` when the wire word is `0xffff`. */
+    voltageC: types.TUint16 | null,
+
+    /** Named flag bits. Reserved bits 6-7 are ignored on decode and encoded as zero. */
+    flags: IPushEventFlags,
+
+    /** Meter event status, stored after `flags` as a big-endian uint16. Reserved bit 15 is ignored. */
+    eventStatus: IEventStatus
+}
 
 export interface IDisplaySet1OperatorParameter {
     /**
@@ -1131,6 +1178,23 @@ export interface IDefine1OperatorParameterExtended {
     ALLOW_BROWNOUT_INDICATION: boolean
 }
 
+export interface IPushEventsConfig {
+    /** Push-event configuration bit 0 (`PUSH_EVENT_ENABLE`). */
+    PUSH_EVENT_ENABLE: boolean,
+
+    /** Push `EVENT_RESET`. */
+    PUSH_RESET: boolean,
+
+    /** Push phase voltage on/off events. */
+    PUSH_POWER_ON_OFF_EVENTS: boolean,
+
+    /** Push voltage-quality events. */
+    PUSH_POWER_QUALITY_EVENTS: boolean,
+
+    /** Push critical-event statuses. */
+    PUSH_CRITICAL_STATUS: boolean
+}
+
 export interface IOperatorParametersExtended {
     /**
      * Timeout for automatic relay activation based on `IMAX`, `PMAX`, `IDIFF`, `COSFI` in minutes.
@@ -1150,7 +1214,41 @@ export interface IOperatorParametersExtended {
     /**
      * Timeout for relay activation upon restoration of quality voltage, in seconds.
      */
-    timeoutRelayAuto: types.TUint8
+    timeoutRelayAuto: types.TUint8,
+
+    /**
+     * Debounce timeout for registering a phase-voltage restoration event, in seconds.
+     * Omitted values encode as `0`.
+     *
+     * Since version `28.11.26.0.0.25`.
+     */
+    timeoutOnPhaseDebounce?: types.TUint8,
+
+    /**
+     * Debounce timeout for registering a phase-voltage loss event, in seconds.
+     * Omitted values encode as `0`.
+     *
+     * Since version `28.11.26.0.0.25`.
+     */
+    timeoutOffPhaseDebounce?: types.TUint8,
+
+    /**
+     * Timeout for registering voltage-quality events, in seconds.
+     * Omitted values encode as `0`.
+     *
+     * Since version `28.11.26.0.0.25`.
+     */
+    timeoutQualityVoltage?: types.TUint8,
+
+    /**
+     * Push-event configuration. Omitted values encode as all flags disabled.
+     */
+    pushEventsConfig?: IPushEventsConfig
+}
+
+/** Encoder input; omitted push-event flags encode as false. */
+export interface IOperatorParametersExtendedInput extends Omit<IOperatorParametersExtended, 'pushEventsConfig'> {
+    pushEventsConfig?: Partial<IPushEventsConfig>
 }
 
 /** Can represent two different sets of energies depending on the value of {@link TEnergyType | energy type}. */
@@ -1629,8 +1727,29 @@ export const OPERATOR_PARAMETERS_EXTENDED_SIZE = 9;
 export const OPERATOR_PARAMETERS_EXTENDED2_SIZE = 28;
 export const OPERATOR_PARAMETERS_EXTENDED4_SIZE = 28;
 export const PACKED_ENERGY_TYPE_SIZE = 1;
+
+/**
+ * Fixed-size voltage push-event records in big-endian byte order.
+ * Voltages are raw 0.1 V integers: `0xffff` means `null`, while measured `0` stays `0`.
+ */
+export const PUSH_EVENT_SIZE = 16;
+export const MAX_PUSH_EVENTS = 8;
+export const MISSING_VOLTAGE = 0xffff;
+
+const MAX_UINT8 = 0xff;
+const MAX_UINT16 = 0xffff;
+const MAX_UINT32 = 0xffffffff;
 const ENERGY_TYPE_BITS = 4;
 
+
+const pushEventFlagsMask = {
+    PHASE_A: pushEventFlags.PHASE_A,
+    PHASE_B: pushEventFlags.PHASE_B,
+    PHASE_C: pushEventFlags.PHASE_C,
+    TIME_OK: pushEventFlags.TIME_OK,
+    U_VALID: pushEventFlags.U_VALID,
+    INITIAL: pushEventFlags.INITIAL
+};
 
 const displaySet1Mask = {
     SET_ALL_SEGMENT_DISPLAY: 1 << 0,
@@ -1831,6 +1950,14 @@ export const define1Mask = {
     ALLOW_BROWNOUT_INDICATION: 1 << 7
 };
 
+export const pushEventsConfigMask = {
+    PUSH_EVENT_ENABLE: 1 << 0,
+    PUSH_RESET: 1 << 1,
+    PUSH_POWER_ON_OFF_EVENTS: 1 << 2,
+    PUSH_POWER_QUALITY_EVENTS: 1 << 3,
+    PUSH_CRITICAL_STATUS: 1 << 4
+};
+
 export const displaySet24Mask = {
     ...displaySet4BaseMask,
     OPTOPORT_SPEED: 1 << 26,
@@ -1950,7 +2077,11 @@ export const getDefaultOperatorParametersExtended = (): IOperatorParametersExten
     timeoutRelayOn: 1,
     define1: (bitSet.toObject(define1Mask, 0) as unknown) as IDefine1OperatorParameterExtended,
     timeoutRelayKey: 0,
-    timeoutRelayAuto: 5
+    timeoutRelayAuto: 5,
+    timeoutOnPhaseDebounce: 0,
+    timeoutOffPhaseDebounce: 0,
+    timeoutQualityVoltage: 0,
+    pushEventsConfig: (bitSet.toObject(pushEventsConfigMask, 0) as unknown) as IPushEventsConfig
 });
 
 export const getDefaultOperatorParametersExtended2 = (): IOperatorParametersExtended2 => ({
@@ -2068,22 +2199,62 @@ export const setOperatorParameters = function ( buffer: IBinaryBuffer, operatorP
 };
 
 export const getOperatorParametersExtended = function ( buffer: IBinaryBuffer ): IOperatorParametersExtended {
-    return {
+    const result = {
         timeoutRelayOn: buffer.getUint8(),
         define1: (bitSet.toObject(define1Mask, buffer.getUint8()) as unknown) as IDefine1OperatorParameterExtended,
         timeoutRelayKey: buffer.getUint8(),
-        timeoutRelayAuto: buffer.getUint8()
+        timeoutRelayAuto: buffer.getUint8(),
+        timeoutOnPhaseDebounce: buffer.getUint8(),
+        timeoutOffPhaseDebounce: buffer.getUint8(),
+        timeoutQualityVoltage: buffer.getUint8(),
+        pushEventsConfig: (bitSet.toObject(pushEventsConfigMask, buffer.getUint8()) as unknown) as IPushEventsConfig
     };
+
+    // the reserved byte is part of the fixed payload but is not a public parameter.
+    buffer.getUint8();
+
+    return result;
 };
 
-export const setOperatorParametersExtended = function ( buffer: IBinaryBuffer, operatorParametersExtended: IOperatorParametersExtended ) {
+const getPushEventsConfigValue = ( pushEventsConfig: Partial<IPushEventsConfig> | undefined ): number => {
+    if ( pushEventsConfig === undefined ) {
+        return 0;
+    }
+
+    if ( typeof pushEventsConfig !== 'object' || pushEventsConfig === null || Array.isArray(pushEventsConfig) ) {
+        throw new Error('Invalid pushEventsConfig: object expected.');
+    }
+
+    for ( const flag of Object.keys(pushEventsConfigMask) ) {
+        if ( flag in pushEventsConfig && typeof pushEventsConfig[flag] !== 'boolean' ) {
+            throw new Error(`Invalid pushEventsConfig ${flag}: boolean expected.`);
+        }
+    }
+
+    return bitSet.fromObject(pushEventsConfigMask, (pushEventsConfig as unknown) as bitSet.TBooleanObject);
+};
+
+export const setOperatorParametersExtended = function ( buffer: IBinaryBuffer, operatorParametersExtended: IOperatorParametersExtendedInput ) {
+    const timeoutOnPhaseDebounce = operatorParametersExtended.timeoutOnPhaseDebounce === undefined
+        ? 0
+        : assertInteger(operatorParametersExtended.timeoutOnPhaseDebounce, 0, 0xff, 'timeoutOnPhaseDebounce');
+    const timeoutOffPhaseDebounce = operatorParametersExtended.timeoutOffPhaseDebounce === undefined
+        ? 0
+        : assertInteger(operatorParametersExtended.timeoutOffPhaseDebounce, 0, 0xff, 'timeoutOffPhaseDebounce');
+    const timeoutQualityVoltage = operatorParametersExtended.timeoutQualityVoltage === undefined
+        ? 0
+        : assertInteger(operatorParametersExtended.timeoutQualityVoltage, 0, 0xff, 'timeoutQualityVoltage');
+    const pushEventsConfig = getPushEventsConfigValue(operatorParametersExtended.pushEventsConfig);
+
     buffer.setUint8(operatorParametersExtended.timeoutRelayOn);
     buffer.setUint8(bitSet.fromObject(define1Mask, (operatorParametersExtended.define1 as unknown) as bitSet.TBooleanObject));
     buffer.setUint8(operatorParametersExtended.timeoutRelayKey);
     buffer.setUint8(operatorParametersExtended.timeoutRelayAuto);
-    // reserved1
-    buffer.setUint32(0);
-    // reserved2
+    buffer.setUint8(timeoutOnPhaseDebounce);
+    buffer.setUint8(timeoutOffPhaseDebounce);
+    buffer.setUint8(timeoutQualityVoltage);
+    buffer.setUint8(pushEventsConfig);
+    // the reserved byte is always normalized to zero.
     buffer.setUint8(0);
 };
 
@@ -2301,6 +2472,100 @@ export const setEvent = function ( buffer: IBinaryBuffer, event: IEvent ) {
 
         default: break;
     }
+};
+
+const assertVoltage = ( name: string, value: unknown ): void => {
+    if ( value === null ) {
+        return;
+    }
+
+    assertInteger(value, 0, MISSING_VOLTAGE - 1, `push event ${name}`);
+};
+
+const assertPushEvent = ( event: IPushEvent ): void => {
+    if ( typeof event !== 'object' || event === null ) {
+        throw new Error('Invalid push event: record expected.');
+    }
+
+    assertInteger(event.sequence, 0, MAX_UINT16, 'push event sequence');
+    assertInteger(event.time2000, 0, MAX_UINT32, 'push event time2000');
+    assertInteger(event.event, 0, MAX_UINT8, 'push event event');
+    assertVoltage('voltageA', event.voltageA);
+    assertVoltage('voltageB', event.voltageB);
+    assertVoltage('voltageC', event.voltageC);
+
+    if ( typeof event.flags !== 'object' || event.flags === null || Array.isArray(event.flags) ) {
+        throw new Error('Invalid push event flags: object expected.');
+    }
+
+    for ( const flag of Object.keys(pushEventFlagsMask) ) {
+        if ( flag in event.flags && typeof event.flags[flag] !== 'boolean' ) {
+            throw new Error(`Invalid push event flags ${flag}: boolean expected.`);
+        }
+    }
+
+    if ( typeof event.eventStatus !== 'object' || event.eventStatus === null || Array.isArray(event.eventStatus) ) {
+        throw new Error('Invalid push event eventStatus: object expected.');
+    }
+
+    for ( const flag of Object.keys(eventStatusMask) ) {
+        if ( flag in event.eventStatus && typeof event.eventStatus[flag] !== 'boolean' ) {
+            throw new Error(`Invalid push event eventStatus ${flag}: boolean expected.`);
+        }
+    }
+};
+
+const voltageFromWord = ( word: number ): number | null => (
+    word === MISSING_VOLTAGE ? null : word
+);
+
+const wordFromVoltage = ( voltage: types.TUint16 | null ): number => (
+    voltage === null ? MISSING_VOLTAGE : voltage
+);
+
+export const getPushEvent = ( buffer: IBinaryBuffer ): IPushEvent => {
+    if ( buffer.bytesLeft < PUSH_EVENT_SIZE ) {
+        throw new Error(`Invalid push event size: expected ${PUSH_EVENT_SIZE} bytes, available ${buffer.bytesLeft}.`);
+    }
+
+    // false: record words stay big-endian when the buffer default is little-endian.
+    const sequence = buffer.getUint16(false);
+    const time2000 = buffer.getUint32(false);
+    const event = buffer.getUint8();
+    const voltageA = voltageFromWord(buffer.getUint16(false));
+    const voltageB = voltageFromWord(buffer.getUint16(false));
+    const voltageC = voltageFromWord(buffer.getUint16(false));
+    const flags = bitSet.toObject(pushEventFlagsMask, buffer.getUint8()) as unknown as IPushEventFlags;
+    const eventStatus = bitSet.toObject(eventStatusMask, buffer.getUint16(false)) as unknown as IEventStatus;
+
+    return {
+        sequence,
+        time2000,
+        event,
+        eventName: eventNames[event],
+        voltageA,
+        voltageB,
+        voltageC,
+        flags,
+        eventStatus
+    };
+};
+
+export const setPushEvent = ( buffer: IBinaryBuffer, event: IPushEvent ): void => {
+    assertPushEvent(event);
+
+    if ( buffer.bytesLeft < PUSH_EVENT_SIZE ) {
+        throw new Error(`Invalid push event size: expected ${PUSH_EVENT_SIZE} bytes, available ${buffer.bytesLeft}.`);
+    }
+
+    buffer.setUint16(event.sequence, false);
+    buffer.setUint32(event.time2000, false);
+    buffer.setUint8(event.event);
+    buffer.setUint16(wordFromVoltage(event.voltageA), false);
+    buffer.setUint16(wordFromVoltage(event.voltageB), false);
+    buffer.setUint16(wordFromVoltage(event.voltageC), false);
+    buffer.setUint8(bitSet.fromObject(pushEventFlagsMask, event.flags as unknown as bitSet.TBooleanObject));
+    buffer.setUint16(bitSet.fromObject(eventStatusMask, event.eventStatus as unknown as bitSet.TBooleanObject), false);
 };
 
 export const getDemand = function ( buffer: IBinaryBuffer ): IGetDemandParameters {
