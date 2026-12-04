@@ -49,6 +49,7 @@ import BinaryBuffer, {IBinaryBuffer} from '../../../utils/binary/BinaryBuffer.js
 import * as command from '../../../mtx1/utils/command.js';
 import {
     IOperatorParametersExtended,
+    IOperatorParametersExtendedInput,
     OPERATOR_PARAMETERS_EXTENDED_SIZE,
     getOperatorParametersExtended,
     setOperatorParametersExtended
@@ -255,7 +256,7 @@ export const fromBytes = ( bytes: types.TBytes ): IOperatorParametersExtended =>
  * @param parameters - command parameters
  * @returns full message (header with body)
  */
-export const toBytes = ( parameters: IOperatorParametersExtended ): types.TBytes => {
+export const toBytes = ( parameters: IOperatorParametersExtendedInput ): types.TBytes => {
     const buffer: IBinaryBuffer = new BinaryBuffer(maxSize, false);
 
     setOperatorParametersExtended(buffer, parameters);

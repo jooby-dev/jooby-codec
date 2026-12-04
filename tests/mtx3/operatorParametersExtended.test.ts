@@ -2,7 +2,7 @@ import {describe, expect, test} from '@jest/globals';
 
 import BinaryBuffer, {IBinaryBuffer} from '../../src/utils/binary/BinaryBuffer.js';
 import {
-    IOperatorParametersExtended,
+    IOperatorParametersExtendedInput,
     getDefaultOperatorParametersExtended,
     getOperatorParametersExtended as getParameters,
     setOperatorParametersExtended as setParameters
@@ -20,7 +20,7 @@ const disabledPushEventsConfig = {
     PUSH_CRITICAL_STATUS: false
 };
 
-const createParameters = ( parameters: Partial<IOperatorParametersExtended> = {} ): IOperatorParametersExtended => ({
+const createParameters = ( parameters: Partial<IOperatorParametersExtendedInput> = {} ): IOperatorParametersExtendedInput => ({
     timeoutRelayOn: 1,
     define1: {
         RESET_DAY_MAX_POWER_KEY: false,
@@ -199,7 +199,7 @@ describe('shared extended operator parameter helpers', () => {
         'timeoutQualityVoltage'
     ])('%s validation', field => {
         test.each([-1, 1.5, 256, null, '1', NaN, Infinity, false])('rejects invalid value %p before writing', value => {
-            const parameters = createParameters({[field]: value} as Partial<IOperatorParametersExtended>);
+            const parameters = createParameters({[field]: value} as Partial<IOperatorParametersExtendedInput>);
             const buffer: IBinaryBuffer = new BinaryBuffer(new Array(9).fill(0x7f), false);
 
             expect(() => setParameters(buffer, parameters)).toThrow(`Invalid ${field}: expected integer 0..255`);
@@ -213,7 +213,7 @@ describe('shared extended operator parameter helpers', () => {
         [],
         true
     ])('rejects invalid pushEventsConfig %p before writing', pushEventsConfig => {
-        const parameters = createParameters({pushEventsConfig} as unknown as Partial<IOperatorParametersExtended>);
+        const parameters = createParameters({pushEventsConfig} as unknown as Partial<IOperatorParametersExtendedInput>);
         const buffer: IBinaryBuffer = new BinaryBuffer(new Array(9).fill(0x7f), false);
 
         expect(() => setParameters(buffer, parameters)).toThrow('Invalid pushEventsConfig: object expected.');
@@ -227,7 +227,7 @@ describe('shared extended operator parameter helpers', () => {
                 ...disabledPushEventsConfig,
                 PUSH_RESET: 1
             }
-        } as unknown as Partial<IOperatorParametersExtended>);
+        } as unknown as Partial<IOperatorParametersExtendedInput>);
         const buffer: IBinaryBuffer = new BinaryBuffer(new Array(9).fill(0x7f), false);
 
         expect(() => setParameters(buffer, parameters)).toThrow('Invalid pushEventsConfig PUSH_RESET: boolean expected.');
@@ -238,8 +238,9 @@ describe('shared extended operator parameter helpers', () => {
     test('defaults missing runtime flags to false', () => {
         const parameters = createParameters({
             pushEventsConfig: {PUSH_POWER_QUALITY_EVENTS: true}
-        } as unknown as Partial<IOperatorParametersExtended>);
+        });
 
+        expect(getOperatorParametersExtended.toBytes(parameters).slice(2)).toEqual(setOperatorParametersExtended.toBytes(parameters).slice(2));
         expect(setOperatorParametersExtended.toBytes(parameters).slice(2)).toStrictEqual([
             1, 0, 0, 5, 0, 0, 0, 0x08, 0
         ]);

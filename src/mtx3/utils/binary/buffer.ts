@@ -1246,6 +1246,11 @@ export interface IOperatorParametersExtended {
     pushEventsConfig?: IPushEventsConfig
 }
 
+/** Encoder input; omitted push-event flags encode as false. */
+export interface IOperatorParametersExtendedInput extends Omit<IOperatorParametersExtended, 'pushEventsConfig'> {
+    pushEventsConfig?: Partial<IPushEventsConfig>
+}
+
 /** Can represent two different sets of energies depending on the value of {@link TEnergyType | energy type}. */
 export interface IEnergies {
     /**
@@ -2211,7 +2216,7 @@ export const getOperatorParametersExtended = function ( buffer: IBinaryBuffer ):
     return result;
 };
 
-const getPushEventsConfigValue = ( pushEventsConfig: IPushEventsConfig | undefined ): number => {
+const getPushEventsConfigValue = ( pushEventsConfig: Partial<IPushEventsConfig> | undefined ): number => {
     if ( pushEventsConfig === undefined ) {
         return 0;
     }
@@ -2229,7 +2234,7 @@ const getPushEventsConfigValue = ( pushEventsConfig: IPushEventsConfig | undefin
     return bitSet.fromObject(pushEventsConfigMask, (pushEventsConfig as unknown) as bitSet.TBooleanObject);
 };
 
-export const setOperatorParametersExtended = function ( buffer: IBinaryBuffer, operatorParametersExtended: IOperatorParametersExtended ) {
+export const setOperatorParametersExtended = function ( buffer: IBinaryBuffer, operatorParametersExtended: IOperatorParametersExtendedInput ) {
     const timeoutOnPhaseDebounce = operatorParametersExtended.timeoutOnPhaseDebounce === undefined
         ? 0
         : assertInteger(operatorParametersExtended.timeoutOnPhaseDebounce, 0, 0xff, 'timeoutOnPhaseDebounce');
@@ -2518,7 +2523,7 @@ const wordFromVoltage = ( voltage: types.TUint16 | null ): number => (
     voltage === null ? MISSING_VOLTAGE : voltage
 );
 
-export const getPushEvents = ( buffer: IBinaryBuffer ): IPushEvent => {
+export const getPushEvent = ( buffer: IBinaryBuffer ): IPushEvent => {
     if ( buffer.bytesLeft < PUSH_EVENT_SIZE ) {
         throw new Error(`Invalid push event size: expected ${PUSH_EVENT_SIZE} bytes, available ${buffer.bytesLeft}.`);
     }

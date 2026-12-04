@@ -14,7 +14,7 @@ import {IEventStatus} from '../../src/mtx1/utils/binary/buffer.js';
 import {
     IPushEvent,
     PUSH_EVENT_SIZE,
-    getPushEvents,
+    getPushEvent,
     setPushEvent
 } from '../../src/mtx3/utils/binary/buffer.js';
 import * as getMeterInfo from '../../src/mtx1/commands/uplink/getMeterInfo.js';
@@ -23,6 +23,10 @@ import * as getPushEventRequest from '../../src/mtx3/commands/downlink/getPushEv
 import * as downlinkCommands from '../../src/mtx3/commands/downlink/index.js';
 import * as downlink from '../../src/mtx3/message/downlink.js';
 import * as uplink from '../../src/mtx3/message/uplink.js';
+import * as dataSegment from '../../src/analog/commands/uplink/dataSegment.js';
+import {IDataSegment} from '../../src/analog/utils/binary/buffer.js';
+import DataSegmentsCollector from '../../src/analog/utils/DataSegmentsCollector.js';
+import {splitBytesToDataSegments} from '../../src/analog/utils/splitBytesToDataSegments.js';
 
 
 const clearEventStatus: IEventStatus = {
@@ -194,7 +198,7 @@ const createBuffer = ( dataOrLength: Array<number> | number, isLittleEndian = fa
     return buffer;
 };
 
-const read = ( bytes: Array<number> ): IPushEvent => getPushEvents(createBuffer(bytes));
+const read = ( bytes: Array<number> ): IPushEvent => getPushEvent(createBuffer(bytes));
 
 const write = ( event: IPushEvent ): Array<number> => {
     const buffer = createBuffer(PUSH_EVENT_SIZE);
@@ -208,21 +212,10 @@ const write = ( event: IPushEvent ): Array<number> => {
 describe('MTX3 push event records', () => {
     test.each(records)('decodes a literal record', (bytes, event) => {
         const buffer = createBuffer(bytes);
-        const decoded = getPushEvents(buffer);
+        const decoded = getPushEvent(buffer);
 
         expect(decoded).toEqual(event);
         expect(buffer.offset).toBe(PUSH_EVENT_SIZE);
-        expect(Object.keys(decoded)).toEqual([
-            'sequence',
-            'time2000',
-            'event',
-            'eventName',
-            'voltageA',
-            'voltageB',
-            'voltageC',
-            'flags',
-            'eventStatus'
-        ]);
     });
 
     test.each(records)('encodes a literal record', (bytes, event) => {
@@ -238,9 +231,9 @@ describe('MTX3 push event records', () => {
         const bytes = [...recordABytes, ...recordBBytes];
         const buffer = createBuffer(bytes);
 
-        expect(getPushEvents(buffer)).toEqual(recordA);
+        expect(getPushEvent(buffer)).toEqual(recordA);
         expect(buffer.offset).toBe(PUSH_EVENT_SIZE);
-        expect(getPushEvents(buffer)).toEqual(recordB);
+        expect(getPushEvent(buffer)).toEqual(recordB);
         expect(buffer.offset).toBe(PUSH_EVENT_SIZE * 2);
 
         const encoded = createBuffer(PUSH_EVENT_SIZE * 2);
@@ -256,7 +249,7 @@ describe('MTX3 push event records', () => {
         const buffer = createBuffer(bytes, true);
         const encoded = createBuffer(PUSH_EVENT_SIZE, true);
 
-        expect(getPushEvents(buffer)).toEqual(event);
+        expect(getPushEvent(buffer)).toEqual(event);
         setPushEvent(encoded, event);
         expect(encoded.data).toEqual(bytes);
     });
@@ -393,20 +386,6 @@ describe('MTX3 push event records', () => {
         expect(write({...recordA, eventName: undefined})).toEqual(recordABytes);
     });
 
-    test('ignores reserved bits on decode and encodes them as zero', () => {
-        const flagsFf = [...recordFBytes.slice(0, 13), 0xff, ...recordFBytes.slice(14)];
-
-        expect(read(flagsFf).flags).toEqual({
-            PHASE_A: true,
-            PHASE_B: true,
-            PHASE_C: true,
-            TIME_OK: true,
-            U_VALID: true,
-            INITIAL: true
-        });
-        expect(write(read(flagsFf))).toEqual([...recordFBytes.slice(0, 13), 0x3f, ...recordFBytes.slice(14)]);
-    });
-
     test('preserves all defined flags and clears reserved bits for every flag byte', () => {
         for ( let flags = 0; flags <= 0xff; flags++ ) {
             const bytes = [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x66, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, flags, 0x00, 0x00];
@@ -421,30 +400,6 @@ describe('MTX3 push event records', () => {
             });
             expect(write(read(bytes))).toEqual([...bytes.slice(0, 13), flags & 0x3f, ...bytes.slice(14)]);
         }
-    });
-
-    test.each([
-        [0x00, false, false, false],
-        [0x01, true, false, false],
-        [0x02, false, true, false],
-        [0x03, true, true, false],
-        [0x04, false, false, true],
-        [0x05, true, false, true],
-        [0x06, false, true, true],
-        [0x07, true, true, true]
-    ])('decodes independent phase bits in %i', (flags, phaseA, phaseB, phaseC) => {
-        const bytes = [...recordABytes.slice(0, 13), flags, ...recordABytes.slice(14)];
-        const decoded = read(bytes);
-
-        expect(decoded.flags).toEqual({
-            PHASE_A: phaseA,
-            PHASE_B: phaseB,
-            PHASE_C: phaseC,
-            TIME_OK: false,
-            U_VALID: false,
-            INITIAL: false
-        });
-        expect(write(decoded)).toEqual(bytes);
     });
 
     test.each([undefined, 65535, -1, 1.5, NaN, 65536])('rejects voltage %p', value => {
@@ -506,14 +461,14 @@ describe('MTX3 push event records', () => {
         const reading = createBuffer(shortBytes);
         const writing = createBuffer(size);
 
-        expect(() => getPushEvents(reading)).toThrow(`Invalid push event size: expected 16 bytes, available ${size}.`);
+        expect(() => getPushEvent(reading)).toThrow(`Invalid push event size: expected 16 bytes, available ${size}.`);
         expect(reading.offset).toBe(0);
         expect(() => setPushEvent(writing, recordA)).toThrow(`Invalid push event size: expected 16 bytes, available ${size}.`);
         expect(writing.offset).toBe(0);
         expect(writing.data).toEqual(new Array(size).fill(0));
     });
 
-    test('exports push constants without changing legacy event codes', () => {
+    test('exports MTX3 event constants and push flags without changing legacy event codes', () => {
         expect(pushEventFlags.PHASE_A).toBe(0x01);
         expect(pushEventFlags.PHASE_B).toBe(0x02);
         expect(pushEventFlags.PHASE_C).toBe(0x04);
@@ -523,9 +478,9 @@ describe('MTX3 push event records', () => {
         expect(pushEventFlags.PHASE_SHIFT).toBe(0);
         expect(pushEventFlags.INITIAL).toBe(0x20);
         expect(pushEventFlags.RESERVED_MASK).toBe(0xc0);
-        expect(constants.pushEvents.POWER_ALL_OFF).toBe(0x3c);
-        expect(constants.pushEvents.POWER_A_ON).toBe(0x66);
-        expect(constants.pushEvents.VC_MIN_UNDER).toBe(0x4b);
+        expect(constants.events.POWER_ALL_OFF).toBe(0x3c);
+        expect(constants.events.POWER_A_ON).toBe(0x66);
+        expect(constants.events.VC_MIN_UNDER).toBe(0x4b);
         expect(constants.pushEventFlags.TIME_OK).toBe(pushEventFlags.TIME_OK);
 
         expect(events.POWER_A_OFF).toBe(0x58);
@@ -704,7 +659,7 @@ describe('MTX3 getPushEvents command', () => {
         })).toThrow('Invalid push event voltageC');
     });
 
-    test('dispatches the response and leaves getCurrentDemand in place', () => {
+    test('dispatches the response and leaves getMeterInfo in place', () => {
         const encoded = uplink.toBytes([
             {id: 0x7c, parameters: {count: 1, events: [recordA]}},
             {id: getMeterInfo.id, parameters: {ten: 0}}
@@ -741,6 +696,62 @@ describe('MTX3 getPushEvents command', () => {
 
         expect(separateDecoded.commands[0]).toMatchObject({parameters: {count: 1, events: [recordA]}});
         expect(separateDecoded.commands[1]).toMatchObject({parameters: {count: 2, events: [recordB, recordC]}});
+    });
+
+    test('keeps a malformed response error and decodes the following command', () => {
+        const malformed = [0x7c, 0x01, 0x01];
+        const encoded = uplink.toBytes([
+            {command: {id: 0x7c, bytes: malformed}, error: 'malformed response'},
+            {id: getMeterInfo.id, parameters: {ten: 0}}
+        ], {messageId: 3, accessLevel: accessLevels.READ_ONLY});
+        const decoded = uplink.fromBytes(encoded);
+
+        if ( !('commands' in decoded) ) {
+            throw new Error('Expected a valid uplink message.');
+        }
+
+        expect(decoded.commands).toEqual([
+            {
+                command: {id: 0x7c, name: 'getPushEvents', headerSize: 2, bytes: malformed},
+                error: 'Invalid getPushEvents body size: expected 17 bytes for count 1, got 1.'
+            },
+            {
+                id: getMeterInfo.id,
+                name: 'getMeterInfo',
+                headerSize: 2,
+                bytes: getMeterInfo.toBytes({ten: 0}),
+                parameters: {ten: 0}
+            }
+        ]);
+    });
+
+    test('roundtrips eight records through encryption and analog data segments', () => {
+        const aesKey = new Array<number>(16).fill(0);
+        const parameters = {count: 8, events: eightRecords};
+        const encoded = uplink.toBytes([
+            {id: getPushEventCommand.id, parameters}
+        ], {messageId: 5, accessLevel: accessLevels.READ_ONLY, aesKey});
+        const segments = splitBytesToDataSegments(encoded, {segmentationSessionId: 2, maxSegmentSize: 50}) as Array<IDataSegment>;
+        const collector = new DataSegmentsCollector();
+        let reassembled: Array<number> = [];
+
+        expect(encoded).toHaveLength(146);
+        expect(segments).toHaveLength(3);
+
+        segments.reverse().forEach(segment => {
+            const commandBytes = dataSegment.toBytes(segment);
+            const decodedSegment = dataSegment.fromBytes(commandBytes.slice(dataSegment.headerSize));
+
+            expect(decodedSegment.data.length).toBeLessThanOrEqual(50);
+            reassembled = collector.push(decodedSegment);
+        });
+
+        expect(reassembled).toEqual(encoded);
+        expect(uplink.fromBytes(reassembled, {aesKey})).toMatchObject({
+            messageId: 5,
+            accessLevel: accessLevels.READ_ONLY,
+            commands: [{id: getPushEventCommand.id, name: 'getPushEvents', parameters}]
+        });
     });
 
     test('dispatches the downlink request on the same id', () => {

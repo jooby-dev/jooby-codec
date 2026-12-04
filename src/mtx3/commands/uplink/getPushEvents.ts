@@ -81,7 +81,7 @@ import {
     IPushEvent,
     MAX_PUSH_EVENTS,
     PUSH_EVENT_SIZE,
-    getPushEvents,
+    getPushEvent,
     setPushEvent
 } from '../../utils/binary/buffer.js';
 
@@ -334,7 +334,11 @@ export const fromBytes = ( bytes: types.TBytes ): IGetPushEventResponseParameter
 
     buffer.getUint8();
 
-    const events = Array.from({length: count}, () => getPushEvents(buffer));
+    const events: Array<IPushEvent> = [];
+
+    for ( let index = 0; index < count; index++ ) {
+        events.push(getPushEvent(buffer));
+    }
 
     return {count, events};
 };
