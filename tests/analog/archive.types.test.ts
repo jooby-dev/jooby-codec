@@ -140,6 +140,8 @@ const uncertainHour: number | null = binary.getLegacyHourCounterWithDiff(buffer,
 const uncertainChannels: number | null = binary.getChannelsValuesWithHourDiff(buffer, archiveMode).channelList[0].value;
 const uncertainExtended: number | null = binary.getChannelsValuesWithHourDiffExtended(buffer, archiveMode).channelList[0].value;
 const uncertainAbsolute: number | null = binary.getChannelsAbsoluteValuesWithHourDiff(buffer, 1, archiveMode)[0].value;
+// @ts-expect-error unknown mode may return a missing absolute reading
+const uncertainAbsoluteNumber: number = binary.getChannelsAbsoluteValuesWithHourDiff(buffer, 1, archiveMode)[0].value;
 // @ts-expect-error unknown mode may return a missing reading
 const uncertainNumber: number = binary.getLegacyCounter(buffer, 0, archiveMode).value;
 `);

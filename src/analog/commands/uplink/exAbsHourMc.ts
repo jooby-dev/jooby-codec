@@ -92,6 +92,27 @@ export const examples: command.TCommandExamples = {
             0x1f, 0x0a, 0x0a,
             0x2e, 0x6a, 0x2c, 0x01, 0x83, 0xb9, 0xf3, 0x14, 0x80, 0x01
         ]
+    },
+    '1 channel at 2023.03.10 12:00:00 GMT - max module value': {
+        id,
+        name,
+        headerSize,
+        parameters: {
+            startTime2000: 731764800,
+            hours: 1,
+            channelList: [
+                {
+                    diff: [],
+                    value: 4294967295,
+                    pulseCoefficient: 10,
+                    index: 1
+                }
+            ]
+        },
+        bytes: [
+            0x1f, 0x0a, 0x0a,
+            0x2e, 0x6a, 0x0c, 0x01, 0x82, 0xff, 0xff, 0xff, 0xff, 0x0f
+        ]
     }
 };
 
