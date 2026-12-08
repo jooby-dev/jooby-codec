@@ -214,6 +214,16 @@ export const toBytes = ( parameters: IGetArchiveHoursMcResponseParameters ): typ
     const {startTime2000, hours, channelList} = parameters;
     const date = getDateFromTime2000(startTime2000);
 
+    // outdated JavaScript callers and JSON fixtures may omit the field or set it to null, which would be silently written as 0x00
+    channelList.forEach(({index, pulseCoefficient}) => {
+        if ( pulseCoefficient === undefined || pulseCoefficient === null ) {
+            throw new Error(
+                `getExAbsArchiveHoursMc: channel ${index} has no pulseCoefficient. `
+                + 'The response carries a pulse coefficient before each channel value; set it on every channel.'
+            );
+        }
+    });
+
     setDate(buffer, date);
     setHours(buffer, date.getUTCHours(), hours);
     setChannelsAbsoluteValuesWithHourDiff(buffer, channelList, true);
