@@ -192,3 +192,12 @@ export const NBIOT_APN_CONFIG = 63;
  * HARDWARE_VERSION - 5 (Silergy 3 phase)
  */
 export const MTX_GET_CURRENT_DEMAND_SCHEDULE_CONFIG = 64;
+
+/**
+ * Integration period of the pulse counter data, in minutes: `10`, `15`, `30` or `60` (default),
+ * `0` switches the mode off. Any other value is refused.
+ *
+ * With the period `10`, `15` or `30` and hourly data chosen (`REPORTING_DATA_TYPE`) the module sends `exCurrentDemand`,
+ * or `exAbsCurrentDemand` with absolute data on, instead of the hourly data. With `60` or `0` it sends the hourly data.
+ */
+export const DEMAND_INTEGRATION_PERIOD = 66;

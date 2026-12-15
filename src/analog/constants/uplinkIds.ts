@@ -37,3 +37,5 @@ export const hourMcEx = 0x311f; // 12575
 export const getChannelsStatus = 0x321f; // 12831
 export const getChannelsTypes = 0x331f; // 13087
 export const signalQuality = 0x341f; // 13343
+export const exCurrentDemand = 0x361f; // 13855
+export const exAbsCurrentDemand = 0x371f; // 14111

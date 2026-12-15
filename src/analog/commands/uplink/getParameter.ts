@@ -205,6 +205,22 @@ export const examples: command.TCommandExamples = {
             0x04, 0x02,
             0x3b, 0x01
         ]
+    },
+    'demand integration period 10 minutes': {
+        id,
+        name,
+        headerSize,
+        parameters: {
+            id: 66,
+            name: 'DEMAND_INTEGRATION_PERIOD',
+            data: {
+                period: 10
+            }
+        },
+        bytes: [
+            0x04, 0x02,
+            0x42, 0x0a
+        ]
     }
 };
 
