@@ -976,6 +976,22 @@ export const examples: command.TCommandExamples = {
             0x03, 0x15,
             0x40, 0x00, 0x06, 0x01, 0x00, 0x00, 0x01, 0x18, 0x02, 0x00, 0x00, 0x02, 0x18, 0xa0, 0x00, 0x00, 0x03, 0x18, 0x40, 0x00, 0x00
         ]
+    },
+    '66_Common: demand integration period 15 minutes': {
+        id,
+        name,
+        headerSize,
+        parameters: {
+            id: deviceParameters.DEMAND_INTEGRATION_PERIOD,
+            name: deviceParameterNames[deviceParameters.DEMAND_INTEGRATION_PERIOD],
+            data: {
+                period: 15
+            }
+        },
+        bytes: [
+            0x03, 0x02,
+            0x42, 0x0f
+        ]
     }
 };
 

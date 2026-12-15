@@ -895,6 +895,25 @@ interface IParameterMtxGetCurrentDemandScheduleConfig {
 }
 
 /**
+ * Integration period of the pulse counter data, in minutes.
+ * `0` switches the mode off: the module sends the standard hourly data.
+ */
+export type TDemandIntegrationPeriod = 0 | 10 | 15 | 30 | 60;
+
+/**
+ * Integration period of the pulse counter data.
+ *
+ * `deviceParameters.DEMAND_INTEGRATION_PERIOD = 66`
+ */
+interface IParameterDemandIntegrationPeriod {
+    /**
+     * Minutes: `10`, `15`, `30` or `60` (default).
+     * `0` switches the mode off. The module refuses any other value.
+     */
+    period: TDemandIntegrationPeriod
+}
+
+/**
  * Request parameter for specific channel, works for multichannel devices only.
  */
 interface IRequestChannelParameter {
@@ -999,6 +1018,85 @@ export interface IChannelValuesWithHourDiffExtended {
     hours: types.TUint8
 }
 
+export interface ICurrentDemandRequest {
+    /**
+     * Start date (00:00 UTC) for requested data.
+     */
+    startTime2000: TTime2000,
+
+    /**
+     * Starting block number of requested data.
+     * Depends on the `period`.
+     *
+     * Possible values:
+     *
+     * | Period | Value range |
+     * | ------ | ----------- |
+     * | `10`   | `0`..`143`  |
+     * | `15`   | `0`..`95`   |
+     * | `30`   | `0`..`47`   |
+     * | `60`   | `0`..`23`   |
+     */
+    firstIndex: types.TUint8,
+
+    /**
+     * Number of requested blocks.
+     */
+    count: types.TUint8,
+
+    /**
+     * Channel numbers, from `1`.
+     */
+    channelList: Array<types.TUint8>,
+
+    /**
+     * Accumulation period.
+     *
+     * Can be `10`, `15`, `30`, `60` minutes.
+     */
+    period: TDemandIntegrationPeriod
+}
+
+export interface ICurrentDemand {
+    /**
+     * Start date (00:00 UTC) of the data.
+     */
+    startTime2000: TTime2000,
+
+    /**
+     * Starting block number of the data.
+     * Depends on the `period`.
+     * After midnight the module keeps the date of the day before, so the blocks may go past the end of the day.
+     *
+     * Possible values:
+     *
+     * | Period | Value range |
+     * | ------ | ----------- |
+     * | `10`   | `0`..`143`  |
+     * | `15`   | `0`..`95`   |
+     * | `30`   | `0`..`47`   |
+     * | `60`   | `0`..`23`   |
+     */
+    firstIndex: types.TUint8,
+
+    /**
+     * Number of blocks of each channel: the base value and `count - 1` differences.
+     */
+    count: types.TUint8,
+
+    /**
+     * Accumulation period.
+     *
+     * Can be `10`, `15`, `30`, `60` minutes.
+     */
+    period: TDemandIntegrationPeriod,
+
+    channelList: Array<IChannelHours>
+}
+
+/** Absolute data: every channel has its pulse coefficient. */
+export type IAbsoluteCurrentDemand = types.Modify<ICurrentDemand, {channelList: Array<IChannelHourAbsoluteValue>}>;
+
 
 export type TEventStatus =
     IEventGasStatus |
@@ -1057,7 +1155,8 @@ type TParameterData =
     IParameterActivateModule |
     IParameterActivationTimeout |
     IParameterNbiotApnConfig |
-    IParameterMtxGetCurrentDemandScheduleConfig;
+    IParameterMtxGetCurrentDemandScheduleConfig |
+    IParameterDemandIntegrationPeriod;
 
 type TRequestParameterData =
     IRequestChannelParameter |
@@ -1105,7 +1204,8 @@ type TResponseParameterData =
     IParameterActivateModule |
     IParameterActivationTimeout |
     IParameterNbiotApnConfig |
-    IParameterMtxGetCurrentDemandScheduleConfig;
+    IParameterMtxGetCurrentDemandScheduleConfig |
+    IParameterDemandIntegrationPeriod;
 
 const INITIAL_YEAR = 2000;
 const MONTH_BIT_SIZE = 4;
@@ -1275,7 +1375,8 @@ const parametersSizeMap = {
     [deviceParameters.TIME_SYNCHRONIZATION_PERIOD_VIA_MAC]: 1 + 4,
     [deviceParameters.KEEP_LORA_CONNECTION_ON_REMOVAL]: 1 + 1,
     [deviceParameters.ACTIVATE_MODULE]: 1 + 1,
-    [deviceParameters.ACTIVATION_TIMEOUT]: 1 + 2
+    [deviceParameters.ACTIVATION_TIMEOUT]: 1 + 2,
+    [deviceParameters.DEMAND_INTEGRATION_PERIOD]: 1 + 1
 };
 
 const fourChannelsBitMask = {
@@ -1910,6 +2011,14 @@ const deviceParameterConvertersMap = {
                 buffer.setUint8(schedule.demandType1);
                 buffer.setUint8(schedule.demandType2);
             }
+        }
+    },
+    [deviceParameters.DEMAND_INTEGRATION_PERIOD]: {
+        get: ( buffer: IBinaryBuffer ): IParameterDemandIntegrationPeriod => ({
+            period: buffer.getUint8() as TDemandIntegrationPeriod
+        }),
+        set: ( buffer: IBinaryBuffer, parameter: IParameterDemandIntegrationPeriod ) => {
+            buffer.setUint8(parameter.period);
         }
     }
 };
@@ -3009,6 +3118,82 @@ export function setChannelsValuesWithHourDiffExtended (
 
     parameters.channelList.forEach(({value, diff}) => {
         setExtendedValue(buffer, isArchiveValue && value === null ? archive.EMPTY_VALUE : value);
+        diff.forEach(diffValue => setExtendedValue(buffer, diffValue));
+    });
+}
+
+
+export const getCurrentDemandRequest = function ( buffer: IBinaryBuffer ): ICurrentDemandRequest {
+    const date = getDate(buffer);
+    const firstIndex = buffer.getUint8();
+    const count = buffer.getUint8();
+    const channelList = getChannels(buffer);
+    const period = buffer.getUint8() as TDemandIntegrationPeriod;
+
+    return {startTime2000: getTime2000FromDate(date), firstIndex, count, channelList, period};
+};
+
+export const setCurrentDemandRequest = function ( buffer: IBinaryBuffer, parameters: ICurrentDemandRequest ): void {
+    setDate(buffer, getDateFromTime2000(parameters.startTime2000));
+    buffer.setUint8(parameters.firstIndex);
+    buffer.setUint8(parameters.count);
+    setChannels(buffer, parameters.channelList.map(index => ({index} as IChannel)));
+    buffer.setUint8(parameters.period);
+};
+
+
+export function getCurrentDemand ( buffer: IBinaryBuffer, isAbsolute?: false ): ICurrentDemand;
+export function getCurrentDemand ( buffer: IBinaryBuffer, isAbsolute: true ): IAbsoluteCurrentDemand;
+export function getCurrentDemand ( buffer: IBinaryBuffer, isAbsolute = false ): ICurrentDemand | IAbsoluteCurrentDemand {
+    const date = getDate(buffer);
+    const firstIndex = buffer.getUint8();
+    const count = buffer.getUint8();
+    const channels = getChannels(buffer);
+    const period = buffer.getUint8() as TDemandIntegrationPeriod;
+    const channelList: Array<IChannelHours | IChannelHourAbsoluteValue> = [];
+
+    if ( count !== 0 ) {
+        channels.forEach(channelIndex => {
+            const pulseCoefficient = isAbsolute ? getPulseCoefficient(buffer) : undefined;
+            const value = getExtendedValue(buffer);
+            const diff: Array<number> = [];
+
+            for ( let index = 1; index < count; ++index ) {
+                diff.push(getExtendedValue(buffer));
+            }
+
+            channelList.push(
+                isAbsolute
+                    ? {index: channelIndex, pulseCoefficient, value, diff}
+                    : {index: channelIndex, value, diff}
+            );
+        });
+    }
+
+    return {
+        startTime2000: getTime2000FromDate(date),
+        firstIndex,
+        count,
+        period,
+        channelList
+    };
+}
+
+export function setCurrentDemand ( buffer: IBinaryBuffer, parameters: ICurrentDemand, isAbsolute?: false ): void;
+export function setCurrentDemand ( buffer: IBinaryBuffer, parameters: IAbsoluteCurrentDemand, isAbsolute: true ): void;
+export function setCurrentDemand ( buffer: IBinaryBuffer, parameters: ICurrentDemand | IAbsoluteCurrentDemand, isAbsolute = false ): void {
+    setDate(buffer, getDateFromTime2000(parameters.startTime2000));
+    buffer.setUint8(parameters.firstIndex);
+    buffer.setUint8(parameters.count);
+    setChannels(buffer, parameters.channelList);
+    buffer.setUint8(parameters.period);
+
+    (parameters as IAbsoluteCurrentDemand).channelList.forEach(({pulseCoefficient, value, diff}) => {
+        if ( isAbsolute ) {
+            setPulseCoefficient(buffer, pulseCoefficient);
+        }
+
+        setExtendedValue(buffer, value);
         diff.forEach(diffValue => setExtendedValue(buffer, diffValue));
     });
 }
