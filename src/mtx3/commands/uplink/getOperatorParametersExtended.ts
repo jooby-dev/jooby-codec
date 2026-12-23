@@ -10,7 +10,7 @@
  * import * as getOperatorParametersExtended from 'jooby-codec/mtx3/commands/uplink/getOperatorParametersExtended.js';
  *
  * // simple response
- * const bytes = [0x01, 0x00, 0x00, 0x05, 0x02, 0x03, 0x04, 0x15, 0x00];
+ * const bytes = [0x01, 0x00, 0x00, 0x05, 0x02, 0x03, 0x04, 0x15, 0x05];
  *
  * // decoded payload
  * const parameters = getOperatorParametersExtended.fromBytes(bytes);
@@ -37,7 +37,8 @@
  *         PUSH_POWER_ON_OFF_EVENTS: true,
  *         PUSH_POWER_QUALITY_EVENTS: false,
  *         PUSH_CRITICAL_STATUS: true
- *     }
+ *     },
+ *     voltageHysteresis: 5
  * }
  * ```
  *
@@ -94,7 +95,8 @@ export const examples: command.TCommandExamples = {
                 PUSH_POWER_ON_OFF_EVENTS: false,
                 PUSH_POWER_QUALITY_EVENTS: false,
                 PUSH_CRITICAL_STATUS: false
-            }
+            },
+            voltageHysteresis: 0
         },
         bytes: [
             0x3f, 0x09,
@@ -106,7 +108,7 @@ export const examples: command.TCommandExamples = {
             0x00, // timeoutOffPhaseDebounce
             0x00, // timeoutQualityVoltage
             0x00, // pushEventsConfig
-            0x00 // reserved
+            0x00 // voltageHysteresis
         ]
     },
     'optoport button control enabled response': {
@@ -135,7 +137,8 @@ export const examples: command.TCommandExamples = {
                 PUSH_POWER_ON_OFF_EVENTS: false,
                 PUSH_POWER_QUALITY_EVENTS: false,
                 PUSH_CRITICAL_STATUS: false
-            }
+            },
+            voltageHysteresis: 0
         },
         bytes: [
             0x3f, 0x09,
@@ -147,7 +150,7 @@ export const examples: command.TCommandExamples = {
             0x00, // timeoutOffPhaseDebounce
             0x00, // timeoutQualityVoltage
             0x00, // pushEventsConfig
-            0x00 // reserved
+            0x00 // voltageHysteresis
         ]
     },
     'all define1 flags enabled response': {
@@ -176,7 +179,8 @@ export const examples: command.TCommandExamples = {
                 PUSH_POWER_ON_OFF_EVENTS: false,
                 PUSH_POWER_QUALITY_EVENTS: false,
                 PUSH_CRITICAL_STATUS: false
-            }
+            },
+            voltageHysteresis: 0
         },
         bytes: [
             0x3f, 0x09,
@@ -188,7 +192,7 @@ export const examples: command.TCommandExamples = {
             0x00, // timeoutOffPhaseDebounce
             0x00, // timeoutQualityVoltage
             0x00, // pushEventsConfig
-            0x00 // reserved
+            0x00 // voltageHysteresis
         ]
     },
     'push events configured response': {
@@ -217,7 +221,8 @@ export const examples: command.TCommandExamples = {
                 PUSH_POWER_ON_OFF_EVENTS: true,
                 PUSH_POWER_QUALITY_EVENTS: false,
                 PUSH_CRITICAL_STATUS: true
-            }
+            },
+            voltageHysteresis: 5
         },
         bytes: [
             0x3f, 0x09,
@@ -229,7 +234,7 @@ export const examples: command.TCommandExamples = {
             0x03, // timeoutOffPhaseDebounce
             0x04, // timeoutQualityVoltage
             0x15, // pushEventsConfig
-            0x00 // reserved
+            0x05 // voltageHysteresis
         ]
     }
 };
