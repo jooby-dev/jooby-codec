@@ -1,5 +1,6 @@
 /**
- * MTX3 uplink response for `getPushEvents`.
+ * MTX3 uplink command for `getPushEvents`. The same payload is used in
+ * `DATA_RESPONSE` frames (0x51) and `DATA_EVENT` frames (0x5e).
  *
  * The body is a count byte followed by that many 16-byte records.
  * Count 0 is an empty result. The count must match the record array.
