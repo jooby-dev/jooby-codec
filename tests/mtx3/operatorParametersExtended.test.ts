@@ -35,6 +35,7 @@ const createParameters = ( parameters: Partial<IOperatorParametersExtendedInput>
     timeoutOffPhaseDebounce: 0,
     timeoutQualityVoltage: 0,
     pushEventsConfig: {...disabledPushEventsConfig},
+    voltageHysteresis: 0,
     ...parameters
 });
 
@@ -95,7 +96,8 @@ describe.each([
             timeoutOnPhaseDebounce: 2,
             timeoutOffPhaseDebounce: 3,
             timeoutQualityVoltage: 4,
-            pushEventsConfig: {...disabledPushEventsConfig, PUSH_POWER_QUALITY_EVENTS: true}
+            pushEventsConfig: {...disabledPushEventsConfig, PUSH_POWER_QUALITY_EVENTS: true},
+            voltageHysteresis: 255
         });
         const aesKey = new Array(16).fill(0);
         const bytes = messageLink.toBytes([{id: command.id, parameters}], {
@@ -110,16 +112,17 @@ describe.each([
             commands: [{
                 id: command.id,
                 parameters,
-                bytes: [command.id, 9, 1, 0, 0, 5, 2, 3, 4, 0x08, 0]
+                bytes: [command.id, 9, 1, 0, 0, 5, 2, 3, 4, 0x08, 0xff]
             }]
         });
     });
 
-    test('ignores the reserved byte and unlisted flag bits and normalizes them to zero', () => {
+    test('preserves voltage hysteresis while clearing unlisted push-event bits', () => {
         const parameters = command.fromBytes([1, 0, 0, 5, 0, 0, 0xaa, 0xff, 0x55]);
 
         expect(parameters).toStrictEqual(createParameters({
             timeoutQualityVoltage: 0xaa,
+            voltageHysteresis: 0x55,
             pushEventsConfig: {
                 PUSH_EVENT_ENABLE: true,
                 PUSH_RESET: true,
@@ -128,11 +131,9 @@ describe.each([
                 PUSH_CRITICAL_STATUS: true
             }
         }));
-        expect(parameters).not.toHaveProperty('reserved1');
-        expect(parameters).not.toHaveProperty('reserved2');
         expect(command.toBytes(parameters)).toStrictEqual([
             command.id, command.maxSize,
-            1, 0, 0, 5, 0, 0, 0xaa, 0x1f, 0
+            1, 0, 0, 5, 0, 0, 0xaa, 0x1f, 0x55
         ]);
     });
 
@@ -157,6 +158,7 @@ describe.each([
         delete parameters.timeoutOffPhaseDebounce;
         delete parameters.timeoutQualityVoltage;
         delete parameters.pushEventsConfig;
+        delete parameters.voltageHysteresis;
 
         expect(command.toBytes(parameters)).toStrictEqual([
             command.id, command.maxSize,
@@ -196,7 +198,8 @@ describe('shared extended operator parameter helpers', () => {
     describe.each([
         'timeoutOnPhaseDebounce',
         'timeoutOffPhaseDebounce',
-        'timeoutQualityVoltage'
+        'timeoutQualityVoltage',
+        'voltageHysteresis'
     ])('%s validation', field => {
         test.each([-1, 1.5, 256, null, '1', NaN, Infinity, false])('rejects invalid value %p before writing', value => {
             const parameters = createParameters({[field]: value} as Partial<IOperatorParametersExtendedInput>);
@@ -246,7 +249,7 @@ describe('shared extended operator parameter helpers', () => {
         ]);
     });
 
-    test('reads and writes at a nonzero offset and overwrites the reserved byte', () => {
+    test('reads and writes the nine-byte body at a nonzero offset', () => {
         const data = new Array(13).fill(0x7f);
         const writing: IBinaryBuffer = new BinaryBuffer(data, false);
         const parameters = createParameters({
@@ -277,7 +280,5 @@ describe('shared extended operator parameter helpers', () => {
         const parameters = getDefaultOperatorParametersExtended();
 
         expect(parameters).toStrictEqual(createParameters());
-        expect(parameters).not.toHaveProperty('reserved1');
-        expect(parameters).not.toHaveProperty('reserved2');
     });
 });

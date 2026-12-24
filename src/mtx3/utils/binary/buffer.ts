@@ -1242,8 +1242,18 @@ export interface IOperatorParametersExtended {
 
     /**
      * Push-event configuration. Omitted values encode as all flags disabled.
+     *
+     * Since version `28.11.26.0.0.27`.
      */
-    pushEventsConfig?: IPushEventsConfig
+    pushEventsConfig?: IPushEventsConfig,
+
+    /**
+     * Voltage hysteresis in volts (V).
+     * Omitted values encode as `0`.
+     *
+     * Since version `28.11.26.0.0.27`.
+     */
+    voltageHysteresis?: types.TUint8
 }
 
 /** Encoder input; omitted push-event flags encode as false. */
@@ -2081,7 +2091,8 @@ export const getDefaultOperatorParametersExtended = (): IOperatorParametersExten
     timeoutOnPhaseDebounce: 0,
     timeoutOffPhaseDebounce: 0,
     timeoutQualityVoltage: 0,
-    pushEventsConfig: (bitSet.toObject(pushEventsConfigMask, 0) as unknown) as IPushEventsConfig
+    pushEventsConfig: (bitSet.toObject(pushEventsConfigMask, 0) as unknown) as IPushEventsConfig,
+    voltageHysteresis: 0
 });
 
 export const getDefaultOperatorParametersExtended2 = (): IOperatorParametersExtended2 => ({
@@ -2199,7 +2210,7 @@ export const setOperatorParameters = function ( buffer: IBinaryBuffer, operatorP
 };
 
 export const getOperatorParametersExtended = function ( buffer: IBinaryBuffer ): IOperatorParametersExtended {
-    const result = {
+    return {
         timeoutRelayOn: buffer.getUint8(),
         define1: (bitSet.toObject(define1Mask, buffer.getUint8()) as unknown) as IDefine1OperatorParameterExtended,
         timeoutRelayKey: buffer.getUint8(),
@@ -2207,13 +2218,9 @@ export const getOperatorParametersExtended = function ( buffer: IBinaryBuffer ):
         timeoutOnPhaseDebounce: buffer.getUint8(),
         timeoutOffPhaseDebounce: buffer.getUint8(),
         timeoutQualityVoltage: buffer.getUint8(),
-        pushEventsConfig: (bitSet.toObject(pushEventsConfigMask, buffer.getUint8()) as unknown) as IPushEventsConfig
+        pushEventsConfig: (bitSet.toObject(pushEventsConfigMask, buffer.getUint8()) as unknown) as IPushEventsConfig,
+        voltageHysteresis: buffer.getUint8()
     };
-
-    // the reserved byte is part of the fixed payload but is not a public parameter.
-    buffer.getUint8();
-
-    return result;
 };
 
 const getPushEventsConfigValue = ( pushEventsConfig: Partial<IPushEventsConfig> | undefined ): number => {
@@ -2245,6 +2252,8 @@ export const setOperatorParametersExtended = function ( buffer: IBinaryBuffer, o
         ? 0
         : assertInteger(operatorParametersExtended.timeoutQualityVoltage, 0, 0xff, 'timeoutQualityVoltage');
     const pushEventsConfig = getPushEventsConfigValue(operatorParametersExtended.pushEventsConfig);
+    const {voltageHysteresis = 0} = operatorParametersExtended;
+    assertInteger(voltageHysteresis, 0, 0xff, 'voltageHysteresis');
 
     buffer.setUint8(operatorParametersExtended.timeoutRelayOn);
     buffer.setUint8(bitSet.fromObject(define1Mask, (operatorParametersExtended.define1 as unknown) as bitSet.TBooleanObject));
@@ -2254,8 +2263,7 @@ export const setOperatorParametersExtended = function ( buffer: IBinaryBuffer, o
     buffer.setUint8(timeoutOffPhaseDebounce);
     buffer.setUint8(timeoutQualityVoltage);
     buffer.setUint8(pushEventsConfig);
-    // the reserved byte is always normalized to zero.
-    buffer.setUint8(0);
+    buffer.setUint8(voltageHysteresis);
 };
 
 export const getEnergies = function ( buffer: IBinaryBuffer ): IEnergies {
