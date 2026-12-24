@@ -12,4 +12,4 @@ export const FRAGMENT_REQUEST = 0x5a;
 export const FRAGMENT_RESPONSE = 0x5b;
 // 0x5c and 0x5d are reserved
 export const DATA_EVENT = 0x5e;
-export const INVALID = 0xFF;
+export const INVALID = 0xff;

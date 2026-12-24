@@ -1242,17 +1242,23 @@ export interface IOperatorParametersExtended {
 
     /**
      * Push-event configuration. Omitted values encode as all flags disabled.
+     *
+     * Since version `28.11.26.0.0.27`.
      */
     pushEventsConfig?: IPushEventsConfig,
 
-    /** Voltage hysteresis in the final byte of the extended operator parameters. */
-    voltageHysteresis: types.TUint8
+    /**
+     * Voltage hysteresis in volts (V).
+     * Omitted values encode as `0`.
+     *
+     * Since version `28.11.26.0.0.27`.
+     */
+    voltageHysteresis?: types.TUint8
 }
 
-/** Encoder input; omitted push-event flags encode as false and omitted voltage hysteresis encodes as zero. */
-export interface IOperatorParametersExtendedInput extends Omit<IOperatorParametersExtended, 'pushEventsConfig' | 'voltageHysteresis'> {
-    pushEventsConfig?: Partial<IPushEventsConfig>,
-    voltageHysteresis?: types.TUint8
+/** Encoder input; omitted push-event flags encode as false. */
+export interface IOperatorParametersExtendedInput extends Omit<IOperatorParametersExtended, 'pushEventsConfig'> {
+    pushEventsConfig?: Partial<IPushEventsConfig>
 }
 
 /** Can represent two different sets of energies depending on the value of {@link TEnergyType | energy type}. */

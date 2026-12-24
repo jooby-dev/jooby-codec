@@ -274,6 +274,21 @@ const uplinkMessages: TMessageList = [
         frameType: frameTypes.DATA_RESPONSE,
         source: 0xffff,
         destination: 0xaaaa
+    },
+    {
+        name: 'getPushEvents in a DATA_EVENT frame',
+        hex: '0a 13 d9 d5 43 b1 e8 9a 36 2a b8 22 66 7e 74 77 0a af 33 66 a1 01 64 ca 45 2b 8a 02 2f 64 10 a1 26 3c 95 5d ee 8d 48 98 60 f1 f2 17 ec f7 a7 95 c7 05',
+        frameHex: '7e 5e aa aa ff ff 0a 7d 33 d9 d5 43 b1 e8 9a 36 2a b8 22 66 7d 5e 74 77 0a af 33 66 a1 01 64 ca 45 2b 8a 02 2f 64 10 a1 26 3c 95 5d ee 8d 48 98 60 f1 f2 17 ec f7 a7 95 c7 05 5f 3b 7e',
+        messageId: 10,
+        accessLevel: uplinkCommands.getPushEvents.accessLevel,
+        commands: [
+            uplinkCommands.getPushEvents.examples['missing reading followed by all phases on']
+        ],
+        lrc: 0x26,
+        crc: 0x3b5f,
+        frameType: frameTypes.DATA_EVENT,
+        source: 0xffff,
+        destination: 0xaaaa
     }
 ];
 

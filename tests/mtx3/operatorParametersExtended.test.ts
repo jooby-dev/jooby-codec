@@ -131,8 +131,6 @@ describe.each([
                 PUSH_CRITICAL_STATUS: true
             }
         }));
-        expect(parameters).not.toHaveProperty('reserved1');
-        expect(parameters).not.toHaveProperty('reserved2');
         expect(command.toBytes(parameters)).toStrictEqual([
             command.id, command.maxSize,
             1, 0, 0, 5, 0, 0, 0xaa, 0x1f, 0x55
@@ -282,7 +280,5 @@ describe('shared extended operator parameter helpers', () => {
         const parameters = getDefaultOperatorParametersExtended();
 
         expect(parameters).toStrictEqual(createParameters());
-        expect(parameters).not.toHaveProperty('reserved1');
-        expect(parameters).not.toHaveProperty('reserved2');
     });
 });

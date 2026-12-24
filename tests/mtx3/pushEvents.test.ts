@@ -23,8 +23,6 @@ import * as getPushEventRequest from '../../src/mtx3/commands/downlink/getPushEv
 import * as downlinkCommands from '../../src/mtx3/commands/downlink/index.js';
 import * as downlink from '../../src/mtx3/message/downlink.js';
 import * as uplink from '../../src/mtx3/message/uplink.js';
-import {frame} from '../../src/mtx3/utils/index.js';
-import {isValidFrame} from '../mtx1/helpers/frameValidation.js';
 import * as dataSegment from '../../src/analog/commands/uplink/dataSegment.js';
 import {IDataSegment} from '../../src/analog/utils/binary/buffer.js';
 import DataSegmentsCollector from '../../src/analog/utils/DataSegmentsCollector.js';
@@ -725,25 +723,6 @@ describe('MTX3 getPushEvents command', () => {
                 parameters: {ten: 0}
             }
         ]);
-    });
-
-    test.each([
-        ['DATA_RESPONSE', 0x51],
-        ['DATA_EVENT', 0x5e]
-    ] as const)('roundtrips push events in a %s frame', (typeName, type) => {
-        const aesKey = new Array<number>(16).fill(0);
-        const parameters = {count: 1, events: [recordA]};
-        const payload = uplink.toBytes([{id: getPushEventCommand.id, parameters}], {
-            accessLevel: getPushEventCommand.accessLevel, aesKey
-        });
-        const bytes = frame.toBytes(payload, {type: constants.frameTypes[typeName]});
-
-        expect(bytes[1]).toBe(type);
-        const decoded = isValidFrame(frame.fromBytes(bytes));
-        expect(decoded.header).toMatchObject({type, typeName});
-        expect(uplink.fromBytes(decoded.payload, {aesKey})).toMatchObject({
-            commands: [{id: getPushEventCommand.id, parameters}]
-        });
     });
 
     test('roundtrips eight records through encryption and analog data segments', () => {
